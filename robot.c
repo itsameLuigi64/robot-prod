@@ -1,4 +1,5 @@
 // A. Sheaff 2023/01/05
+// Liam Wilmot 2026/11/30
 #include <stdio.h>
 #include "pico/stdio.h"
 #include "pico/stdio/driver.h"
@@ -11,6 +12,8 @@
 #include "pico/multicore.h"
 #include "sensors-tft.h"
 #include "motors.h"
+
+//Uses 2 Vexta PX245-02B-C8 Stepper Motors With a 1.8 deg angle step
 
 // Entry point
 int main(void)
@@ -121,9 +124,17 @@ int main(void)
 	// Wheel base is 5.3"
 	// Pico is clocked at 125 MHz
 	// PWM are prescaled at 255 (divide)
-	//   And then by the PWM count
+	// And then by the PWM count
 	// At higher speed the motors/wheels appear to slip causing large turn radii
+	// Max period/step is 3000 and Min period/step is 10000
 
+	//Ideas:
+	// 1. Use a PID controller to adjust the motor speeds based on the sensor readings.
+	// 2. Implement a state machine to handle different scenarios (e.g., turning, stopping, moving forward) based on the sensor inputs.
+	// 3. For instance, if the left or right sensor is reading a low value(far away from wall),
+	// the robot could execute a turn towards that direction right turn towards that direction, 
+	// until the front sensor is reading a low value (wall is far away), then move forward.
+	
 	// Prepare to move out of the gate quickly
 	motors.tlper=3500;
 	motors.trper=3500;
@@ -133,7 +144,7 @@ int main(void)
 		err=left-right;	// Left/right error
 		f_err=front;	// Front error
 
-		if (supdate) {
+		if (supdate) { // If the sensors have been updated
 			supdate=0;
 			if (err>200) {	// Left is too close - go right
 				if (f_err>200) {	// If the front sees a wall
@@ -145,8 +156,9 @@ int main(void)
 					motors.trper=3500+5*err;
 				}
 			} else if (err<-200) {	// Right too close - go left
-				if (f_err>200) {
-				} else if (f_err<-200) {	// If the front sees a wall
+				if (f_err>200) { 
+				} else if (f_err<-200) { // If the front sees a wall 
+					//This code will never run. Guessing there used to be two front sensors
 					motors.tlper=3500-5*err+f_err*f_err;
 					motors.trper=3500;
 				} else {	// No wall out front
@@ -161,7 +173,7 @@ int main(void)
 				}
 			}
 		}
-		// Stop if either front sensor is too close
+		// Stop if front sensor is too close
 		if (front>2000) {
 			stop(&motors);
 		}
