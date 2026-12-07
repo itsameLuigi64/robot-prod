@@ -24,7 +24,7 @@ int main(void)
     int32_t front_read;
 	int32_t err;	// Left - Right error
 	int32_t f_err;	// Front left - Front Right error
-	int16_t turn_speed = 4500;	// Speed to turn around a corner
+	int16_t turn_speed = 6000;	// Speed to turn around a corner
 	int16_t forward_speed = 3500;	// Speed to go forward
 
 	struct motion motors={	//	Initial periods for all motors
@@ -146,39 +146,36 @@ int main(void)
 
 	// *** ALL LOGIC AND CONTROL IN THIS while LOOP ****
 	while (true) {
+		left_read = left;
+        right_read = right;
+
 		err=left-right;	// Left/right error
 		f_err=front;	// Front error
 
 		if (supdate) { // If the sensors have been updated
 			supdate=0;
-			if (err>200) {	// Left is too close - go right
+
+			if(left_read>1500 && right_read>1500) {	// Both sensors see a wall
 				if (f_err>300) {	// If the front sees a wall
-					motors.tlper=forward_speed-0.75*f_err;
-					motors.trper=turn_speed+5*err+f_err*f_err;
-				} else if (f_err<-200) {
+					motors.tlper=7000;
+					motors.trper=7000;
 				} else {	// No wall out front
 					motors.tlper=forward_speed;
-					motors.trper=forward_speed+7*err;
-				}
-			} else if (err<-200) {	// Right too close - go left
-				if (f_err>300) {// If the front sees a wall 
-					motors.tlper=turn_speed+5*err+f_err*f_err;
-					motors.trper=forward_speed-0.75*f_err;
-				} else if (f_err<-200) { 
-				} else {	// No wall out front
-					motors.tlper=forward_speed-7*err;
 					motors.trper=forward_speed;
 				}
-			} else {
-				if (motors.tlper<motors.trper) {
-					motors.trper=motors.tlper;
-				} else {
-					motors.tlper=motors.trper;
-				}
+			if(left_read<400 && right_read<400) {	// Both sensors are too far from a wall
+				motors.tlper=forward_speed;
+				motors.trper=forward_speed;
+			} else if (right_read<400) { //right is too far - go right
+				motors.tlper=turn_speed + 0.5*f_err;
+				motors.trper=forward_speed;
+			} else if (left_read<400) {	// left is too far - go left
+				motors.tlper=forward_speed;
+				motors.trper=turn_speed + 0.5*f_err;
 			}
 		}
 		// Stop if front sensor is too close
-		if (front>3800) {
+		if (front>3500) {
 			stop(&motors);
 		}
 
