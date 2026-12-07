@@ -19,6 +19,9 @@
 int main(void)
 {
 	uint32_t i;		// Counter
+	int32_t left_read;
+    int32_t right_read;
+    int32_t front_read;
 	int32_t err;	// Left - Right error
 	int32_t f_err;	// Front left - Front Right error
 	int16_t turn_speed = 4500;	// Speed to turn around a corner
