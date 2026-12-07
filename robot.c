@@ -1,6 +1,7 @@
 // A. Sheaff 2023/01/05
 // Liam Wilmot 2026/11/30
 #include <stdio.h>
+#include <stdint.h>
 #include "pico/stdio.h"
 #include "pico/stdio/driver.h"
 #include "pico/stdlib.h"
@@ -15,14 +16,27 @@
 
 //Uses 2 Vexta PX245-02B-C8 Stepper Motors With a 1.8 deg angle step
 
+typedef enum {
+    FOLLOWING,
+    TURNING,
+    REALIGNING
+} robot_state_t;
+
+typedef enum {
+    TURN_LEFT,
+    TURN_RIGHT
+} turn_direction_t;
+
 // Entry point
 int main(void)
 {
 	uint32_t i;		// Counter
+	int32_t left_read;
+    int32_t right_read;
+    int32_t front_read;
+
 	int32_t err;	// Left - Right error
-	int32_t f_err;	// Front left - Front Right error
-	int16_t turn_speed = 4500;	// Speed to turn around a corner
-	int16_t forward_speed = 3500;	// Speed to go forward
+	int32_t correction;
 
 	struct motion motors={	//	Initial periods for all motors
 		.tlper=10000,
@@ -30,6 +44,27 @@ int main(void)
 		.lper=10000,
 		.rper=10000
 	};
+
+	const int32_t FORWARD_SPEED = 3500;
+    const int32_t REALIGN_SPEED = 5500;
+
+    // Sensor thresholds
+    const int32_t front_corner = 2200;
+    const int32_t FRONT_CLEAR_THRESHOLD = 900;
+
+    const int32_t SIDE_OPEN_THRESHOLD = 1000;
+    const int32_t SIDE_WALL_THRESHOLD = 900;
+
+    // Motor periods while turning
+    const int32_t TURN_FAST_PERIOD = 3500;
+    const int32_t TURN_SLOW_PERIOD = 6500;
+
+    // Maximum steering correction while following
+    const int32_t MAX_CORRECTION = 700;
+
+	robot_state_t state = FOLLOWING;
+    turn_direction_t turn_direction = TURN_LEFT;
+	uint8_t aligned_samples = 0;
 
 	// ****  INITIALIZE the Robot ****
 
@@ -138,47 +173,87 @@ int main(void)
 	// until the front sensor is reading a low value (wall is far away), then move forward.
 	
 	// Prepare to move out of the gate quickly
-	motors.tlper=3500;
-	motors.trper=3500;
+    motors.tlper = FORWARD_SPEED;
+    motors.trper = FORWARD_SPEED;
 
 	// *** ALL LOGIC AND CONTROL IN THIS while LOOP ****
 	while (true) {
-		err=left-right;	// Left/right error
-		f_err=front;	// Front error
+		left_read = left;
+        right_read = right;
+        front_read = front; //front sensor reading
+        err = left_read - right_read; //left - right error
 
-		if (supdate) { // If the sensors have been updated
-			supdate=0;
-			if (err>200) {	// Left is too close - go right
-				if (f_err>300) {	// If the front sees a wall
-					motors.tlper=forward_speed-0.75*f_err;
-					motors.trper=turn_speed+5*err+f_err*f_err;
-				} else if (f_err<-200) {
-				} else {	// No wall out front
-					motors.tlper=forward_speed;
-					motors.trper=forward_speed+7*err;
-				}
-			} else if (err<-200) {	// Right too close - go left
-				if (f_err>300) {// If the front sees a wall 
-					motors.tlper=turn_speed+5*err+f_err*f_err;
-					motors.trper=forward_speed-0.75*f_err;
-				} else if (f_err<-200) { 
-				} else {	// No wall out front
-					motors.tlper=forward_speed-7*err;
-					motors.trper=forward_speed;
-				}
-			} else {
-				if (motors.tlper<motors.trper) {
-					motors.trper=motors.tlper;
-				} else {
-					motors.tlper=motors.trper;
-				}
-			}
-		}
+		switch (state) {
+                case FOLLOWING:
+                    // Detect a wall at the end of the corridor
+                    if (front_read >= front_corner) {
+                        // Determine which direction is open.
+                        // Lower readings indicate more open space.
+                    	if (left_read < SIDE_OPEN_THRESHOLD) {
+                            turn_direction = TURN_LEFT;
+                        } else if (right_read < SIDE_OPEN_THRESHOLD) {
+                            turn_direction = TURN_RIGHT;
+                        } 
+						// else {
+                        //     // No opening detected.// Stop rather than drive into the wall.
+                        //     stop(&motors);
+                        // }
+                        state = TURNING;
+                    }
+                    else {
+                        // pos error means left wall is closer -> steer right
+                        // neg error means right wall is closer -> steer left
+                        correction = err / 3;
+                        if (correction > MAX_CORRECTION) {
+                            correction = MAX_CORRECTION;
+                        }
+                        if (correction < -MAX_CORRECTION) {
+                            correction = -MAX_CORRECTION;
+                        }
+                        motors.tlper = FORWARD_SPEED - correction;
+                        motors.trper = FORWARD_SPEED + correction;
+                    }
+                    break;
+                case TURNING:
+                    // Make a forward arc toward the opening.
+                    // Smaller motor period = faster mot
+                    if (turn_direction == TURN_LEFT) {
+                        motors.tlper = TURN_SLOW_PERIOD;
+                        motors.trper = TURN_FAST_PERIOD;
+                    } else {
+                        motors.tlper = TURN_FAST_PERIOD;
+                        motors.trper = TURN_SLOW_PERIOD;
+                    }
+                    // When the front sensor sees open space,
+                    // transition to realignment.
+                    if (front_read <= FRONT_CLEAR_THRESHOLD) {
+                        state = REALIGNING;
+                        aligned_samples = 0;
+                    }
+                    break;
+                case REALIGNING:
+                    // Move forward slowly while looking for
+                    // the walls of the new corridor.
+                    motors.tlper = REALIGN_SPEED;
+                    motors.trper = REALIGN_SPEED;
+                    if (left_read >= SIDE_WALL_THRESHOLD &&
+                        right_read >= SIDE_WALL_THRESHOLD) {
+                        if (aligned_samples < 3) { //wait for a couple of samples from the sensors
+                            aligned_samples++;
+                        }
+                    } else {
+                        aligned_samples = 0;
+                    }
+                    if (aligned_samples >= 3) {
+                        state = FOLLOWING;
+                    }
+                    break;
+            }
 		// Stop if front sensor is too close
 		if (front>3800) {
 			stop(&motors);
 		}
-
+		
 		// Update left motor - DO NOT MODIFY
 		if (lupdate) {
 			lupdate=0;

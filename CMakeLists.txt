@@ -67,7 +67,6 @@ if (TARGET tinyusb_device)
 		 bootrom_api.c
 		 sensors-tft.c
 		 motors.c
-		 smart_turning.h
    	     )
 	
 	# pull in common dependencies
