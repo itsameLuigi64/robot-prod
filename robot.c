@@ -22,7 +22,7 @@ int main(void)
 	int32_t err;	// Left - Right error
 	int32_t f_err;	// Front left - Front Right error
 	int16_t turn_speed = 3500;	// Speed to turn around a corner
-	int16_t forward_speed = 3500;	// Speed to go forward
+	int16_t forward_speed = 7000;	// Speed to go forward
 
 	struct motion motors={	//	Initial periods for all motors
 		.tlper=10000,
@@ -148,26 +148,26 @@ int main(void)
 
 		if (supdate) { // If the sensors have been updated
 			supdate=0;
-			if (err>200) {	// Left is too close - go right
-				if (f_err>400) {	// If the front sees a wall
-					motors.tlper=turn_speed+5*err;
-					motors.trper=turn_speed-10*err;
-				} else if (f_err<-200) {
+			if (err>0) {	// Left is too close - go right
+				if (f_err>200) {	// If the front sees a wall
+					motors.tlper=3500;
+					motors.trper=3500+5*err+f_err;
+				} else if (f_err<200) {	// If the front sees a wall
 				} else {	// No wall out front
-					motors.tlper=forward_speed;
-					motors.trper=forward_speed-5*err+f_err*f_err;
+					motors.tlper=3500;
+					motors.trper=3500+5*err;
 				}
-			} else if (err<-200) {	// Right too close - go left
-				if (f_err>500) {// If the front sees a wall 
-					motors.tlper=turn_speed-10*err;
-					motors.trper=turn_speed+5*err;
-				} else if (f_err<-200) { 
+			} else if (err<0) {	// Right too close - go left
+				if (f_err>200) { 
+					motors.tlper=3400-5*err+f_err;
+					motors.trper=3500;
+				} else if (f_err<200) {	// If the front sees a wall
 				} else {	// No wall out front
-					motors.tlper=forward_speed-5*err+f_err*f_err;
-					motors.trper=forward_speed;
+					motors.tlper=3500-5*err;
+					motors.trper=3500;
 				}
 			} else {
-				if (motors.tlper<motors.trper) {
+				if(motors.tlper<motors.trper) {
 					motors.trper=motors.tlper;
 				} else {
 					motors.tlper=motors.trper;
