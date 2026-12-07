@@ -56,8 +56,8 @@ int main(void)
     const int32_t SIDE_WALL_THRESHOLD = 900;
 
     // Motor periods while turning
-    const int32_t TURN_FAST_PERIOD = 3500;
-    const int32_t TURN_SLOW_PERIOD = 6500;
+    const int32_t TURN_FAST_PERIOD = 3200;
+    const int32_t TURN_SLOW_PERIOD = 8000;
 
     // Maximum steering correction while following
     const int32_t MAX_CORRECTION = 700;
@@ -249,10 +249,10 @@ int main(void)
                     }
                     break;
             }
-		// Stop if front sensor is too close
-		if (front>3800) {
-			stop(&motors);
-		}
+		// // Stop if front sensor is too close
+		// if (front>3800) {
+		// 	stop(&motors);
+		// }
 		
 		// Update left motor - DO NOT MODIFY
 		if (lupdate) {
